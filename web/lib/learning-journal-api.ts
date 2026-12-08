@@ -14,3 +14,10 @@ export async function getLearningJournal(signal?: AbortSignal): Promise<Learning
   if (!response.ok) throw new Error(`Learning journal request failed: ${response.status}`);
   return response.json();
 }
+
+/** End the current mission and its handoff; confirmed records are kept. */
+export async function clearLearningJournalMission(): Promise<LearningJournal> {
+  const response = await apiFetch("/api/learning-journal/clear-mission", { method: "POST" });
+  if (!response.ok) throw new Error(`Learning journal clear failed: ${response.status}`);
+  return response.json();
+}

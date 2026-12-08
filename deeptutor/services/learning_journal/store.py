@@ -32,7 +32,7 @@ MAX_NEXT_FOCUS_CHARS = 400
 MAX_TITLE_CHARS = 120
 MAX_INSIGHT_CHARS = 800
 
-UpdateOp = Literal["set_mission", "note_session", "add_record"]
+UpdateOp = Literal["set_mission", "note_session", "add_record", "clear_mission"]
 
 
 def _clip(text: str, limit: int) -> str:
@@ -284,6 +284,25 @@ class LearningJournalStore:
                 message=f"record added (id={record_id}).",
                 journal=journal,
                 record_id=record_id,
+            )
+
+        return self._mutate(mutate)
+
+    def clear_mission(self) -> JournalWriteResult:
+        """End the current mission and its handoff; durable records survive.
+
+        Used when the learner finishes or switches learning lines: the mission
+        and the resume point stop being injected into every new conversation,
+        while confirmed insights stay one ``learning_status`` call away.
+        """
+
+        def mutate(journal: LearningJournal) -> JournalWriteResult:
+            journal.mission = LearningMission()
+            journal.last_session = LearningSessionNote()
+            return JournalWriteResult(
+                accepted=True,
+                message="Mission and session handoff cleared; learning records kept.",
+                journal=journal,
             )
 
         return self._mutate(mutate)

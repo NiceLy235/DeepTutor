@@ -104,6 +104,25 @@ def test_injection_snapshot_is_empty_for_a_new_learner(journal_store: LearningJo
     assert journal_store.injection_markdown() == ""
 
 
+def test_clear_mission_drops_mission_and_handoff_but_keeps_records(
+    journal_store: LearningJournalStore,
+) -> None:
+    journal_store.set_mission(topic="Fourier transform", why="Signals", level="beginner")
+    journal_store.note_session(summary="Covered the FT.", next_focus="Sampling")
+    journal_store.add_record(title="Duality", insight="Time stretch ↔ frequency squeeze.")
+
+    result = journal_store.clear_mission()
+
+    assert result.accepted
+    journal = journal_store.load()
+    assert journal.mission.is_empty()
+    assert journal.last_session.is_empty()
+    assert [record.title for record in journal.records] == ["Duality"]
+    # Nothing is carried into the next conversation, but the insight stays.
+    assert journal_store.injection_markdown() == ""
+    assert "Duality" in journal_store.status_markdown()
+
+
 def test_injection_snapshot_skips_records_only_journal(
     journal_store: LearningJournalStore,
 ) -> None:

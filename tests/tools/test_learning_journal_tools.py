@@ -64,3 +64,23 @@ async def test_learning_update_and_status_tools(journal_workspace: PathService) 
 async def test_learning_update_rejects_bad_op(journal_workspace: PathService) -> None:
     result = await LearningUpdateTool().execute(op="wipe")
     assert not result.success
+
+
+@pytest.mark.asyncio
+async def test_learning_update_clears_mission_but_keeps_records(
+    journal_workspace: PathService,
+) -> None:
+    update = LearningUpdateTool()
+    status = LearningStatusTool()
+
+    await update.execute(op="set_mission", topic="Linear algebra", level="beginner")
+    await update.execute(op="note_session", summary="Vectors.", next_focus="Matrices")
+    await update.execute(op="add_record", title="Span", insight="All linear combinations.")
+
+    cleared = await update.execute(op="clear_mission")
+    assert cleared.success
+
+    snapshot = await status.execute()
+    assert "Linear algebra" not in snapshot.content
+    assert "Matrices" not in snapshot.content
+    assert "Span" in snapshot.content

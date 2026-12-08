@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useActiveWorkspaceId } from "@/hooks/useActiveWorkspaceId";
 import { useTranslation } from "react-i18next";
-import { getLearningJournal, type LearningJournal } from "@/lib/learning-journal-api";
+import { getLearningJournal, clearLearningJournalMission, type LearningJournal } from "@/lib/learning-journal-api";
 import SpaceSectionHeader from "./SpaceSectionHeader";
 
 export default function LearningJournalPanel() {
@@ -14,6 +14,28 @@ export default function LearningJournalPanel() {
   const current = result?.workspace === workspace && result.revision === revision ? result : null;
   const journal = current?.journal;
   const error = current?.error;
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
+  const carriedOver = Boolean(
+    journal && (journal.mission.topic || journal.mission.why || journal.mission.level ||
+      journal.last_session.summary || journal.last_session.next_focus),
+  );
+
+  const endLearningLine = async () => {
+    if (clearing) return;
+    setClearing(true);
+    setClearFailed(false);
+    try {
+      const snapshot = await clearLearningJournalMission();
+      setResult({ workspace, revision, journal: snapshot });
+      setConfirmingClear(false);
+    } catch {
+      setClearFailed(true);
+    } finally {
+      setClearing(false);
+    }
+  };
 
   useEffect(() => {
     const controller = new AbortController();
@@ -41,6 +63,32 @@ export default function LearningJournalPanel() {
               {journal.mission.level && <p className="text-sm">{t("Level")}: {journal.mission.level}</p>}
               {journal.mission.updated_at && <time className="text-xs text-[var(--muted-foreground)]" dateTime={journal.mission.updated_at}>{journal.mission.updated_at}</time>}
             </> : <p>{t("Your tutor has no mission for you yet. Ask it to set one in conversation.")}</p>}
+            {carriedOver && !confirmingClear && (
+              <div className="border-t border-[var(--border)] pt-3">
+                <button type="button" className="text-sm underline" onClick={() => setConfirmingClear(true)}>
+                  {t("End learning line")}
+                </button>
+              </div>
+            )}
+            {carriedOver && confirmingClear && (
+              <div className="space-y-2 border-t border-[var(--border)] pt-3">
+                <p className="text-sm">{t("This clears the current mission and its handoff. Confirmed learning records are kept.")}</p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <button type="button" disabled={clearing} onClick={endLearningLine}
+                    className="rounded-md bg-[var(--primary)] px-2.5 py-1 text-sm text-[var(--primary-foreground)] disabled:opacity-50">
+                    {t("End learning line")}
+                  </button>
+                  <button type="button" disabled={clearing} onClick={() => setConfirmingClear(false)} className="text-sm underline">
+                    {t("Cancel")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {clearFailed && (
+              <p role="alert" className="text-sm text-[var(--destructive)]">
+                {t("Could not end the learning line. Its original data is preserved.")}
+              </p>
+            )}
           </section>
           <section className={card} aria-label={t("Last-session handoff")}>
             <h2 className="font-semibold">{t("Last-session handoff")}</h2>

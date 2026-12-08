@@ -457,6 +457,8 @@ describe('ChatWorkspace smoke', () => {
     expect(screen.getByTestId('starter-suggestions')).toBeInTheDocument()
     expect(screen.getByTestId('composer')).toHaveAttribute('data-streaming', 'false')
     expect(screen.queryByTestId('message-list')).toBeNull()
+    // The area for a brand-new conversation is chosen before the first message.
+    expect(screen.getByRole('button', { name: 'Conversation workspace' })).toBeInTheDocument()
 
     // Header affordances exist; the conversation's own menu (save, export,
     // organize) waits for there to be a conversation.

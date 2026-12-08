@@ -35,3 +35,36 @@ def test_read_only_overview_is_scoped_and_preserves_corruption(tmp_path, monkeyp
     assert b.get_learning_journal_file().read_bytes() == b"{corrupt"
     active[0] = a
     assert store.load().mission.topic == "Workspace A"
+
+
+def test_clear_mission_keeps_records_and_preserves_corruption(tmp_path, monkeypatch):
+    account = PathService(workspace_root=tmp_path / "account")
+    a = WorkspacePathService(account, WorkspaceScope("a", account.workspace_root, tmp_path / "a"))
+    b = WorkspacePathService(account, WorkspaceScope("b", account.workspace_root, tmp_path / "b"))
+    active = [a]
+    store = LearningJournalStore()
+    monkeypatch.setattr(
+        "deeptutor.services.learning_journal.store.get_path_service", lambda: active[0]
+    )
+    monkeypatch.setattr(learning_journal, "get_learning_journal_store", lambda: store)
+    app = FastAPI()
+    app.include_router(learning_journal.router, prefix="/api/learning-journal")
+    client = TestClient(app)
+
+    store.set_mission(topic="Workspace A", why="Exam")
+    store.add_record(title="Keep", insight="Durable insight.")
+    response = client.post("/api/learning-journal/clear-mission")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["mission"]["topic"] == ""
+    assert body["last_session"]["summary"] == ""
+    assert [record["title"] for record in body["records"]] == ["Keep"]
+    assert body["injected_context"] == ""
+
+    # Another workspace is untouched, and corrupt data still refuses the write.
+    active[0] = b
+    assert client.get("/api/learning-journal").json()["mission"]["topic"] == ""
+    b.get_learning_journal_dir().mkdir(parents=True)
+    b.get_learning_journal_file().write_bytes(b"{corrupt")
+    assert client.post("/api/learning-journal/clear-mission").status_code == 409
+    assert b.get_learning_journal_file().read_bytes() == b"{corrupt"

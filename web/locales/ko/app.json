@@ -1,4 +1,8 @@
 {
+  "End learning line": "학습 라인 종료",
+  "This clears the current mission and its handoff. Confirmed learning records are kept.": "현재 미션과 인수인계를 지웁니다. 확인된 학습 기록은 유지됩니다.",
+  "Could not end the learning line. Its original data is preserved.": "학습 라인을 종료하지 못했습니다. 원본 데이터는 보존됩니다.",
+  "Conversations in the same workspace share the learning journal and build on each other.": "같은 워크스페이스의 대화는 학습 일지를 공유하고 서로 참고합니다.",
   "Scheduled task": "예약된 작업",
   "{{task}} triggered": "{{task}}이 시작되었습니다",
   "Technology partner": "기술 파트너",

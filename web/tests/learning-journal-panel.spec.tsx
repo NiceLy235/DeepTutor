@@ -2,7 +2,7 @@ import React from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import LearningJournalPanel from "@/components/space/LearningJournalPanel";
-import { getLearningJournal, type LearningJournal } from "@/lib/learning-journal-api";
+import { clearLearningJournalMission, getLearningJournal, type LearningJournal } from "@/lib/learning-journal-api";
 
 const route = vi.hoisted(() => ({ workspace: "a" }));
 vi.mock("next/navigation", () => ({
@@ -10,7 +10,7 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams({ dt_workspace: route.workspace }),
 }));
 vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
-vi.mock("@/lib/learning-journal-api", () => ({ getLearningJournal: vi.fn() }));
+vi.mock("@/lib/learning-journal-api", () => ({ getLearningJournal: vi.fn(), clearLearningJournalMission: vi.fn() }));
 const empty: LearningJournal = {
   version: 1, updated_at: "", injected_context: "",
   mission: { topic: "", why: "", level: "", updated_at: "" },
@@ -49,5 +49,36 @@ describe("Learning journal overview", () => {
     await screen.findByText("No session handoff yet.");
     resolve({ ...empty, mission: { ...empty.mission, topic: "Old workspace secret" } });
     await waitFor(() => expect(screen.queryByText("Old workspace secret")).toBeNull());
+  });
+  it("ends the learning line only after the user confirms", async () => {
+    vi.mocked(getLearningJournal).mockResolvedValue({
+      ...empty,
+      mission: { ...empty.mission, topic: "Signals" },
+      last_session: { ...empty.last_session, summary: "Sampling" },
+    });
+    vi.mocked(clearLearningJournalMission).mockResolvedValue(empty);
+    render(<LearningJournalPanel />);
+    await screen.findByText("Signals");
+
+    fireEvent.click(screen.getByRole("button", { name: "End learning line" }));
+    expect(clearLearningJournalMission).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "End learning line" }));
+    await waitFor(() => expect(clearLearningJournalMission).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText("Signals")).toBeNull());
+    expect(screen.getByText("Your tutor has no mission for you yet. Ask it to set one in conversation.")).toBeInTheDocument();
+  });
+  it("keeps the mission when ending it fails", async () => {
+    vi.mocked(getLearningJournal).mockResolvedValue({
+      ...empty,
+      mission: { ...empty.mission, topic: "Signals" },
+    });
+    vi.mocked(clearLearningJournalMission).mockRejectedValue(new Error("409"));
+    render(<LearningJournalPanel />);
+    await screen.findByText("Signals");
+    fireEvent.click(screen.getByRole("button", { name: "End learning line" }));
+    fireEvent.click(screen.getByRole("button", { name: "End learning line" }));
+    await screen.findByRole("alert");
+    expect(screen.getByText("Signals")).toBeInTheDocument();
   });
 });

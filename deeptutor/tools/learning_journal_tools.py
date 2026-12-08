@@ -66,9 +66,11 @@ class LearningUpdateTool(_PromptHintsMixin, BaseTool):
                     description=(
                         "set_mission needs topic (+ optional why/level); "
                         "note_session needs summary and/or next_focus; "
-                        "add_record needs insight (+ optional title)."
+                        "add_record needs insight (+ optional title). "
+                        "clear_mission ends the current mission and handoff "
+                        "when the learner finishes or switches lines."
                     ),
-                    enum=["set_mission", "note_session", "add_record"],
+                    enum=["set_mission", "note_session", "add_record", "clear_mission"],
                     required=True,
                 ),
                 ToolParameter(
@@ -147,10 +149,13 @@ class LearningUpdateTool(_PromptHintsMixin, BaseTool):
                 title=str(kwargs.get("title") or ""),
                 insight=str(kwargs.get("insight") or ""),
             )
+        elif op == "clear_mission":
+            result = store.clear_mission()
         else:
             return ToolResult(
                 content=(
-                    f"Error: op must be set_mission, note_session, or add_record; got {op!r}."
+                    "Error: op must be set_mission, note_session, add_record, "
+                    f"or clear_mission; got {op!r}."
                 ),
                 success=False,
             )

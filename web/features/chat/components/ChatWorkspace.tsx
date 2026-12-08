@@ -12,6 +12,7 @@ import { watchingRoute } from "@/lib/learning-routes";
 import { useChatWorkspaces } from "@/hooks/useChatWorkspaces";
 import { useComposerResources } from "@/hooks/useComposerResources";
 import { useActiveWorkspaceId } from "@/hooks/useActiveWorkspaceId";
+import { useWorkspaceBinding } from "@/hooks/useWorkspaceBinding";
 import dynamic from "next/dynamic";
 import {
   type KeyboardEvent,
@@ -37,6 +38,7 @@ import type { SelectedRecord } from "@/lib/notebook-selection-types";
 import type { SelectedHistorySession } from "@/components/chat/HistorySessionPicker";
 import type { SelectedQuestionEntry } from "@/components/chat/QuestionBankPicker";
 import ChatComposer from "@/components/chat/home/ChatComposer";
+import { WorkspacePill } from "@/components/workspaces/WorkspacePill";
 import { ChatMessageList } from "@/features/chat/messages";
 import { TurnNavigator } from "@/components/chat/home/TurnNavigator";
 import SessionLoadingView from "@/components/chat/home/SessionLoadingView";
@@ -363,6 +365,14 @@ export default function ChatWorkspace() {
     renameSessionTitle,
     configureSession,
   } = useChatStateAdapter();
+
+  // Choosing the area for a *new* conversation happens here, before the first
+  // message exists: the sidebar owns mid-conversation moves, and a bound
+  // conversation is read-only in this picker.
+  const workspaceBinding = useWorkspaceBinding(
+    { sessionKey: state.sessionKey, sessionId: state.sessionId, isStreaming: state.isStreaming },
+    configureSession,
+  );
 
   const entrySessionId = useRef(state.sessionId);
   const [replyLanguageSavingKey, setReplyLanguageSavingKey] = useState<string | null>(null);
@@ -2844,18 +2854,30 @@ export default function ChatWorkspace() {
                 // Clipped rather than pushed under the header when a short
                 // window leaves the greeting no room.
                 <div className="flex w-full flex-1 min-h-0 items-end justify-center overflow-hidden pb-14 animate-fade-in px-6">
-                  <div className="w-full max-w-[960px] flex items-center justify-center gap-4">
-                    <img
-                      src="/brand/black-logo.png"
-                      alt="DeepTutor"
-                      width={40}
-                      height={40}
-                      className="h-10 w-10 select-none dark:invert"
-                      draggable={false}
+                  <div className="w-full max-w-[960px] flex flex-col items-center justify-center gap-5">
+                    <div className="flex items-center justify-center gap-4">
+                      <img
+                        src="/brand/black-logo.png"
+                        alt="DeepTutor"
+                        width={40}
+                        height={40}
+                        className="h-10 w-10 select-none dark:invert"
+                        draggable={false}
+                      />
+                      <h1 className="font-serif text-[40px] font-medium leading-[1.1] tracking-[-0.015em] text-[var(--foreground)]">
+                        {t(welcomeGreeting)}
+                      </h1>
+                    </div>
+                    <WorkspacePill
+                      workspaces={workspaces}
+                      workspaceId={state.workspaceId || ""}
+                      onSelect={workspaceBinding.selectWorkspace}
+                      disabled={state.isStreaming || workspaceBinding.pending}
+                      error={workspaceBinding.error}
                     />
-                    <h1 className="font-serif text-[40px] font-medium leading-[1.1] tracking-[-0.015em] text-[var(--foreground)]">
-                      {t(welcomeGreeting)}
-                    </h1>
+                    <p className="max-w-[520px] text-center text-[12.5px] leading-relaxed text-[var(--muted-foreground)]">
+                      {t("Conversations in the same workspace share the learning journal and build on each other.")}
+                    </p>
                   </div>
                 </div>
               ) : (
