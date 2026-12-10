@@ -139,6 +139,14 @@ Default runtime home of the desktop app on macOS:
 Treat every copy as sensitive: it contains provider credentials and private
 conversation text, so delete exports once the migration is confirmed.
 
+## Syncing Learning State Between Machines
+
+Copying the whole tree moves everything, credentials included. To move only
+the core learning state (journal, Mastery Path progress, reading
+annotations, memory) across machines through a git repository you own, use
+`deeptutor sync` — see [Learning-data syncing](DATA_SYNCING.md) for the
+allowlist, the snapshot layout, and the cross-machine workflow.
+
 Verified: published container (named volume, image 1.7.4) → Open DeepTutor
 1.7.4 desktop app on macOS (Apple Silicon), with the two default workspaces.
 Not verified: other platforms, migrating between releases, or workspaces

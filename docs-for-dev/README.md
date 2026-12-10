@@ -57,6 +57,9 @@ installation before deciding to reinstall it.
 
 - [Data storage](DATA_STORAGE.md) and [workspaces](workspaces.md): runtime
   home, account/workspace scope, backups, resource assignment and migration.
+- [Learning-data syncing](DATA_SYNCING.md): the allowlisted state
+  `deeptutor sync` moves between machines, the orphan-branch snapshot
+  layout, and the safety gates around pull.
 - [Server workspace picker](SERVER_WORKSPACE_PICKER.md): browsing allowed
   server folders and selecting a workspace root.
 - [Containerization](CONTAINERIZATION.md) and [request screening](SECURITY_GUARD.md):

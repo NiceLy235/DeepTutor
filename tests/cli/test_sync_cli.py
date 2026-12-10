@@ -193,13 +193,16 @@ def test_status_command(home: Path, remote: Path) -> None:
     assert "not configured" in result.output
 
     assert _invoke(home, "init", "--repo", str(remote)).exit_code == 0
+    journal = home / "data/learning_journal/journal.json"
+    journal.parent.mkdir(parents=True)
+    journal.write_text("{}", encoding="utf-8")
     assert _invoke(home, "push").exit_code == 0
 
     result = _invoke(home, "status")
     assert result.exit_code == 0, result.output
     assert "Remote:" in result.output
     assert "Last push:" in result.output
-    assert "no baseline yet" in result.output
+    assert "in sync" in result.output
 
     result = _invoke(home, "status", "--offline")
     assert result.exit_code == 0

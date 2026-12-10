@@ -42,7 +42,8 @@ def test_status_after_init_and_push(service) -> None:
     assert snapshot.last_push["snapshot_id"] == push.snapshot_id
     assert snapshot.last_pull is None
     assert snapshot.local_files == push.files
-    assert snapshot.drift == "no baseline yet"
+    # The machine's own push is a baseline: local state matches it.
+    assert snapshot.drift == "in sync"
 
 
 def test_status_offline_skips_remote(service) -> None:

@@ -371,16 +371,19 @@ class SyncService:
         local = collect_files(self.paths)
         drift = "no baseline yet"
         changed: list[str] = []
-        if config is not None and config.last_pull:
-            baseline = dict(config.last_pull.get("files") or {})
-            current = self._local_file_hashes()
-            changed = sorted(
-                relpath
-                for relpath, digest in current.items()
-                if relpath in baseline and baseline[relpath] != digest
-            )
-            changed.extend(sorted(set(baseline) - set(current)))
-            drift = "in sync" if not changed else f"{len(changed)} file(s) changed locally"
+        if config is not None:
+            baseline = self._baseline(config)
+            if baseline is not None:
+                current = self._local_file_hashes()
+                changed = sorted(
+                    relpath
+                    for relpath, digest in current.items()
+                    if relpath in baseline and baseline[relpath] != digest
+                )
+                changed.extend(sorted(set(baseline) - set(current)))
+                drift = (
+                    "in sync" if not changed else f"{len(changed)} file(s) changed locally"
+                )
 
         return SyncStatus(
             initialized=config is not None,
@@ -565,6 +568,27 @@ class SyncService:
             shutil.rmtree(scratch, ignore_errors=True)
         return hashes
 
+    def _baseline(self, config: SyncConfig) -> dict[str, str] | None:
+        """The newest known mapping of relpath -> sha256 for this machine.
+
+        The last pull is the natural baseline; a machine that only pushes
+        still gets one from its own last push's ``files_map``.
+        """
+
+        candidates: list[tuple[str, dict[str, str]]] = []
+        pull = config.last_pull or {}
+        if pull.get("files"):
+            candidates.append((str(pull.get("at") or ""), dict(pull["files"])))
+        push = config.last_push or {}
+        if push.get("files_map"):
+            candidates.append((str(push.get("at") or ""), dict(push["files_map"])))
+        if not candidates:
+            return None
+        # Timestamps can tie (ISO seconds); the sort must never fall through
+        # to comparing the dicts themselves.
+        candidates.sort(key=lambda item: item[0])
+        return candidates[-1][1]
+
     def _local_changes_vs_baseline(self, config: SyncConfig) -> list[str]:
         """Files whose local state diverges from the last synced baseline.
 
@@ -574,7 +598,7 @@ class SyncService:
         them alone.
         """
 
-        baseline: dict[str, str] = dict((config.last_pull or {}).get("files") or {})
+        baseline: dict[str, str] = dict(self._baseline(config) or {})
         current = self._local_file_hashes()
         changed = [
             relpath
@@ -659,12 +683,17 @@ class SyncService:
             "at": _utc_now_iso(),
             "files": len(manifest.files),
             "bytes": sum(item.size for item in manifest.files),
+            # Baseline for machines that push but have never pulled.
+            "files_map": {entry.relpath: entry.sha256 for entry in manifest.files},
         }
         save_sync_config(self.paths, config)
 
 
 def _utc_now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+    # Microsecond precision keeps ordering unambiguous when several sync
+    # records (push, then pull) land within the same second — the baseline
+    # picker relies on comparing these strings.
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds")
 
 
 __all__ = [
