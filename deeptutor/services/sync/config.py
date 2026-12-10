@@ -110,10 +110,9 @@ def machine_id(paths: PathService) -> str:
 
     root = sync_dir(paths)
     path = root / "machine_id"
-    if path.exists():
-        value = read_text(path).strip()
-        if value:
-            return value
+    existing = read_machine_id(paths)
+    if existing:
+        return existing
     value = uuid.uuid4().hex
     root.mkdir(parents=True, mode=0o700, exist_ok=True)
     try:
@@ -123,6 +122,16 @@ def machine_id(paths: PathService) -> str:
     except FileExistsError:
         return read_text(path).strip()
     return value
+
+
+def read_machine_id(paths: PathService) -> str | None:
+    """The stored machine id, or ``None``; never creates anything."""
+
+    path = sync_dir(paths) / "machine_id"
+    if not path.exists():
+        return None
+    value = read_text(path).strip()
+    return value or None
 
 
 def deeptutor_version() -> str:
@@ -139,6 +148,7 @@ __all__ = [
     "deeptutor_version",
     "load_sync_config",
     "machine_id",
+    "read_machine_id",
     "save_sync_config",
     "sync_dir",
 ]

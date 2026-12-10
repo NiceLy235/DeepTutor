@@ -37,11 +37,19 @@ from deeptutor.services.sync.snapshot import (
     SNAPSHOTS_DIR,
     ManifestFile,
     SnapshotManifest,
+    SnapshotSummary,
+    list_snapshots,
     load_manifest,
     new_snapshot_id,
+    safe_target,
     save_manifest,
 )
-from deeptutor.services.sync.sqlite_io import sha256_file, snapshot_sqlite
+from deeptutor.services.sync.sqlite_io import (
+    atomic_write_bytes,
+    restore_sqlite,
+    sha256_file,
+    snapshot_sqlite,
+)
 from deeptutor.services.sync.staging import (
     PushConflict,
     bootstrap_orphan_branch,
@@ -75,6 +83,69 @@ class PushResult:
     files: int
     bytes: int
     pruned: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class PullResult:
+    snapshot_id: str
+    machine_id: str
+    created_at: str
+    commit: str
+    files: int  # files in the snapshot manifest
+    restored: int  # files actually written (0 when dry_run)
+    bytes: int
+    local_only: list[str] = field(default_factory=list)
+    backup: Path | None = None
+    dry_run: bool = False
+
+
+@dataclass(frozen=True)
+class BackendStatus:
+    running: bool
+    detail: str
+
+
+@dataclass(frozen=True)
+class SyncStatus:
+    initialized: bool
+    remote_url: str | None
+    branch: str | None
+    machine_id: str | None
+    staging_ready: bool
+    last_push: dict | None
+    last_pull: dict | None
+    local_files: int
+    local_bytes: int
+    drift: str
+    changed_files: list[str] = field(default_factory=list)
+    remote_head: str | None = None
+    remote_error: str | None = None
+
+
+class BackendRunningError(SyncError):
+    """Pull refused because a DeepTutor backend appears to be running.
+
+    A live backend holds learning state in memory and would overwrite the
+    restored files; the CLI must warn loudly and require explicit consent.
+    """
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(f"a DeepTutor backend appears to be running ({detail})")
+        self.detail = detail
+
+
+class LocalChangesError(SyncError):
+    """Pull of another machine's snapshot would discard unpushed local work."""
+
+    def __init__(self, changed: list[str]) -> None:
+        self.changed = changed
+        example = ", ".join(changed[:3])
+        more = f" (+{len(changed) - 3} more)" if len(changed) > 3 else ""
+        super().__init__(
+            f"this machine has {len(changed)} file(s) that differ from the last "
+            f"synced baseline ({example}{more}); pulling another machine's "
+            f"snapshot would overwrite them"
+        )
 
 
 class SyncService:
@@ -178,6 +249,217 @@ class SyncService:
             assert conflict is not None
             raise conflict
 
+    # ── pull ───────────────────────────────────────────────────────────
+
+    def pull(
+        self,
+        *,
+        snapshot_id: str | None = None,
+        list_only: bool = False,
+        dry_run: bool = False,
+        force: bool = False,
+    ) -> "PullResult | list[SnapshotSummary]":
+        """Fetch the latest (or a chosen) snapshot and restore it locally.
+
+        All network work happens before the first local write.  Restoring
+        another machine's snapshot over unsynced local changes requires
+        ``force``; a running backend is refused outright without it.
+        """
+
+        config = self._require_config()
+        machine = machine_id(self.paths)
+        with self._lock():
+            repo = prepare_staging(self.paths, config, self.runner)
+            head = refresh_mirror(repo, self.runner, config.branch)
+            if head is None:
+                raise SyncError(
+                    f"the remote has no {config.branch!r} branch yet; "
+                    f"push a snapshot first"
+                )
+            summaries = list_snapshots(repo)
+            if not summaries:
+                raise SyncError("the remote sync branch has no readable snapshots")
+            if list_only:
+                return summaries
+
+            if snapshot_id is None:
+                selected = summaries[0]
+            else:
+                selected = next(
+                    (item for item in summaries if item.snapshot_id == snapshot_id), None
+                )
+                if selected is None:
+                    raise SyncError(
+                        f"snapshot {snapshot_id!r} not found on the remote; "
+                        f"use `sync pull --list` to see what exists"
+                    )
+            manifest = load_manifest(repo, selected.snapshot_id)
+
+            if not force and not dry_run:
+                backend = self.detect_running_backend()
+                if backend.running:
+                    raise BackendRunningError(backend.detail)
+
+            if manifest.machine_id != machine and not force:
+                changed = self._local_changes_vs_baseline(config)
+                if changed:
+                    raise LocalChangesError(changed)
+
+            local_only = self._local_only_paths(manifest)
+            if dry_run:
+                return PullResult(
+                    snapshot_id=manifest.snapshot_id,
+                    machine_id=manifest.machine_id,
+                    created_at=manifest.created_at,
+                    commit=head,
+                    files=len(manifest.files),
+                    restored=0,
+                    bytes=sum(entry.size for entry in manifest.files),
+                    local_only=local_only,
+                    backup=None,
+                    dry_run=True,
+                )
+
+            backup = self._backup_before_pull()
+            self._verify_manifest(repo, manifest)
+            self._restore_manifest(repo, manifest)
+            config.last_pull = {
+                "snapshot_id": manifest.snapshot_id,
+                "commit": head,
+                "machine_id": manifest.machine_id,
+                "at": _utc_now_iso(),
+                "files": {
+                    entry.relpath: entry.sha256 for entry in manifest.files
+                },
+            }
+            save_sync_config(self.paths, config)
+            return PullResult(
+                snapshot_id=manifest.snapshot_id,
+                machine_id=manifest.machine_id,
+                created_at=manifest.created_at,
+                commit=head,
+                files=len(manifest.files),
+                restored=len(manifest.files),
+                bytes=sum(entry.size for entry in manifest.files),
+                local_only=local_only,
+                backup=backup,
+            )
+
+    # ── status ─────────────────────────────────────────────────────────
+
+    def status(self, *, offline: bool = False) -> "SyncStatus":
+        """A read-only overview: config, staging, remote head, local drift.
+
+        Never mutates anything — not even the machine id file.
+        """
+
+        from deeptutor.services.sync.config import read_machine_id
+
+        config = load_sync_config(self.paths)
+        machine = read_machine_id(self.paths)
+        repo = staging_paths(self.paths).repo
+        staging_ready = (repo / ".git").exists()
+
+        remote_sha: str | None = None
+        remote_error: str | None = None
+        if config is not None and not offline and staging_ready:
+            try:
+                remote_sha = remote_head(repo, self.runner, config.branch)
+            except GitError as exc:
+                remote_error = str(exc)
+
+        local = collect_files(self.paths)
+        drift = "no baseline yet"
+        changed: list[str] = []
+        if config is not None and config.last_pull:
+            baseline = dict(config.last_pull.get("files") or {})
+            current = self._local_file_hashes()
+            changed = sorted(
+                relpath
+                for relpath, digest in current.items()
+                if relpath in baseline and baseline[relpath] != digest
+            )
+            changed.extend(sorted(set(baseline) - set(current)))
+            drift = "in sync" if not changed else f"{len(changed)} file(s) changed locally"
+
+        return SyncStatus(
+            initialized=config is not None,
+            remote_url=config.remote_url if config else None,
+            branch=config.branch if config else None,
+            machine_id=machine,
+            staging_ready=staging_ready,
+            last_push=config.last_push if config else None,
+            last_pull=config.last_pull if config else None,
+            local_files=len(local),
+            local_bytes=self._local_tree_size(local),
+            drift=drift,
+            changed_files=changed,
+            remote_head=remote_sha,
+            remote_error=remote_error,
+        )
+
+    @staticmethod
+    def _local_tree_size(collected: list[CollectedFile]) -> int:
+        total = 0
+        for item in collected:
+            try:
+                total += item.path.stat().st_size
+            except OSError:
+                continue
+        return total
+
+    # ── backend detection ──────────────────────────────────────────────
+
+    def detect_running_backend(self) -> BackendStatus:
+        """Best-effort check for a live DeepTutor backend on this machine.
+
+        Two signals, either one sufficient: the detached launcher's pid is
+        alive, or ``/health/live`` answers on the configured backend port.
+        """
+
+        launcher = self._launcher_status()
+        if launcher is not None:
+            return launcher
+        health = self._health_probe()
+        if health is not None:
+            return health
+        return BackendStatus(running=False, detail="no live backend detected")
+
+    def _launcher_status(self) -> BackendStatus | None:
+        import json
+
+        from deeptutor.runtime.process import is_process_alive
+
+        state_path = self.paths.workspace_root / "user" / "runtime" / "launcher.json"
+        try:
+            payload = json.loads(state_path.read_text(encoding="utf-8"))
+            pid = int(payload.get("pid") or 0)
+        except (OSError, ValueError, TypeError):
+            return None
+        if pid > 0 and is_process_alive(pid):
+            return BackendStatus(running=True, detail=f"launcher pid {pid} is alive")
+        return None
+
+    def _health_probe(self) -> BackendStatus | None:
+        import urllib.error
+        import urllib.request
+
+        from deeptutor.services.setup import get_backend_port
+
+        # Scope the port lookup to this service's own runtime home, not the
+        # process working directory.
+        port = get_backend_port(self.paths.project_root)
+        url = f"http://127.0.0.1:{port}/health/live"
+        # Never route the loopback probe through a configured proxy.
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        try:
+            with opener.open(url, timeout=2.0) as response:
+                if 200 <= response.status < 300:
+                    return BackendStatus(running=True, detail=f"{url} answered")
+        except (OSError, urllib.error.URLError):
+            return None
+        return None
+
     # ── shared helpers ─────────────────────────────────────────────────
 
     def _require_config(self) -> SyncConfig:
@@ -264,6 +546,110 @@ class SyncService:
             shutil.rmtree(root / snapshot_id, ignore_errors=True)
         return doomed
 
+    def _local_file_hashes(self) -> dict[str, str]:
+        """Hash the current allowlist state, sqlite files via safe snapshots."""
+
+        hashes: dict[str, str] = {}
+        scratch = staging_paths(self.paths).root / "tmp"
+        try:
+            for item in collect_files(self.paths):
+                if item.is_sqlite:
+                    scratch.mkdir(parents=True, exist_ok=True)
+                    temp = scratch / item.relpath.replace("/", "_")
+                    snapshot_sqlite(item.path, temp)
+                    hashes[item.relpath] = sha256_file(temp)
+                    temp.unlink(missing_ok=True)
+                else:
+                    hashes[item.relpath] = sha256_file(item.path)
+        finally:
+            shutil.rmtree(scratch, ignore_errors=True)
+        return hashes
+
+    def _local_changes_vs_baseline(self, config: SyncConfig) -> list[str]:
+        """Files whose local state diverges from the last synced baseline.
+
+        Only files that were part of the baseline count: those are the ones
+        a foreign snapshot would overwrite or resurrect.  Brand-new local
+        files are not blockers — pull reports them as local-only and leaves
+        them alone.
+        """
+
+        baseline: dict[str, str] = dict((config.last_pull or {}).get("files") or {})
+        current = self._local_file_hashes()
+        changed = [
+            relpath
+            for relpath, digest in current.items()
+            if relpath in baseline and baseline[relpath] != digest
+        ]
+        changed.extend(sorted(set(baseline) - set(current)))
+        return sorted(changed)
+
+    def _local_only_paths(self, manifest: SnapshotManifest) -> list[str]:
+        snapshotted = {entry.relpath for entry in manifest.files}
+        return sorted(
+            item.relpath for item in collect_files(self.paths)
+            if item.relpath not in snapshotted
+        )
+
+    def _backup_before_pull(self) -> Path | None:
+        """Copy the current allowlist state to data/.sync/backups (keep 5)."""
+
+        collected = collect_files(self.paths)
+        if not collected:
+            return None
+        # Microsecond precision: several pulls within one second each keep
+        # their own backup directory.
+        stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")
+        dest = staging_paths(self.paths).backups / f"pre-pull-{stamp}"
+        for item in collected:
+            target = dest / item.relpath
+            target.parent.mkdir(parents=True, exist_ok=True)
+            if item.is_sqlite:
+                snapshot_sqlite(item.path, target)
+            else:
+                shutil.copyfile(item.path, target)
+        self._prune_backups()
+        return dest
+
+    def _prune_backups(self, keep: int = 5) -> None:
+        backups = staging_paths(self.paths).backups
+        if not backups.is_dir():
+            return
+        pre_pulls = sorted(
+            entry for entry in backups.iterdir()
+            if entry.is_dir() and entry.name.startswith("pre-pull-")
+        )
+        for stale in pre_pulls[: max(0, len(pre_pulls) - keep)]:
+            shutil.rmtree(stale, ignore_errors=True)
+
+    def _verify_manifest(self, repo: Path, manifest: SnapshotManifest) -> None:
+        snapshot_root = repo / SNAPSHOTS_DIR / manifest.snapshot_id
+        for entry in manifest.files:
+            source = safe_target(snapshot_root, entry.relpath)
+            if not source.is_file():
+                raise SyncError(
+                    f"snapshot {manifest.snapshot_id} is missing {entry.relpath!r}"
+                )
+            if source.stat().st_size != entry.size:
+                raise SyncError(
+                    f"size mismatch for {entry.relpath!r} in {manifest.snapshot_id}"
+                )
+            if sha256_file(source) != entry.sha256:
+                raise SyncError(
+                    f"sha256 mismatch for {entry.relpath!r} in "
+                    f"{manifest.snapshot_id}; the snapshot is corrupt"
+                )
+
+    def _restore_manifest(self, repo: Path, manifest: SnapshotManifest) -> None:
+        snapshot_root = repo / SNAPSHOTS_DIR / manifest.snapshot_id
+        for entry in manifest.files:
+            source = safe_target(snapshot_root, entry.relpath)
+            target = safe_target(self.paths.workspace_root, entry.relpath)
+            if entry.sqlite:
+                restore_sqlite(source, target)
+            else:
+                atomic_write_bytes(target, source.read_bytes())
+
     def _record_push(
         self, config: SyncConfig, manifest: SnapshotManifest, commit: str
     ) -> None:
@@ -283,7 +669,12 @@ def _utc_now_iso() -> str:
 
 __all__ = [
     "DEFAULT_PRUNE_KEEP",
+    "BackendRunningError",
+    "BackendStatus",
     "InitResult",
+    "LocalChangesError",
+    "PullResult",
     "PushResult",
     "SyncService",
+    "SyncStatus",
 ]
