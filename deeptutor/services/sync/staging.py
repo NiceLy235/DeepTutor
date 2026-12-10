@@ -135,6 +135,9 @@ def bootstrap_orphan_branch(repo: Path, runner: GitRunner, branch: str) -> bool:
         check=False,
     )
     if push.returncode == 0:
+        # Put the worktree on the branch so the very first snapshot write
+        # starts from the branch, not from an unborn default HEAD.
+        runner.run(["-C", str(repo), "checkout", "-f", branch])
         return True
     combined = (push.stderr or "") + (push.stdout or "")
     if any(marker in combined for marker in _PUSH_CONFLICT_MARKERS):

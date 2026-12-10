@@ -22,6 +22,7 @@ from .plugin import register as register_plugin
 from .provider_cmd import register as register_provider
 from .session_cmd import register as register_session
 from .skill import register as register_skill
+from .sync_cmd import register as register_sync
 from .workspace_cmd import register as register_workspace
 
 set_mode(RunMode.CLI)
@@ -41,6 +42,7 @@ config_app = typer.Typer(help="Inspect and apply configuration.")
 session_app = typer.Typer(help="Manage shared sessions.")
 provider_app = typer.Typer(help="Manage provider OAuth login.")
 workspace_app = typer.Typer(help="Manage the user content workspace.")
+sync_app = typer.Typer(help="Sync core learning state between machines.")
 
 app.add_typer(chat_app, name="chat")
 app.add_typer(skill_app, name="skill")
@@ -50,6 +52,7 @@ app.add_typer(config_app, name="config")
 app.add_typer(session_app, name="session")
 app.add_typer(provider_app, name="provider")
 app.add_typer(workspace_app, name="workspace")
+app.add_typer(sync_app, name="sync")
 
 register_chat(chat_app)
 register_skill(skill_app)
@@ -58,6 +61,7 @@ register_config(config_app)
 register_session(session_app)
 register_provider(provider_app)
 register_workspace(workspace_app)
+register_sync(sync_app)
 for owner, module in manifests().items():
     if not module_enabled(owner):
         continue
