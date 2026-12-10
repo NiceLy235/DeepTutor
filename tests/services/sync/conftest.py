@@ -152,7 +152,7 @@ def seed_learning(runtime_paths: PathService) -> dict[str, Path]:
     annotations.write_text("[]", encoding="utf-8")
     raw = material / "raw/source.pdf"
     raw.parent.mkdir(parents=True)
-    raw.write_text(b"%PDF-fake", encoding="latin-1")
+    raw.write_bytes(b"%PDF-fake")
     units = material / "units/0001.txt"
     units.parent.mkdir(parents=True)
     units.write_text("unit text", encoding="utf-8")
