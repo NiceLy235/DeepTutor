@@ -138,9 +138,7 @@ def _iter_store_files(spec: StoreSpec, paths: PathService) -> Iterator[Collected
     for dirpath, dirnames, filenames in os.walk(root):
         # Never descend into symlinked directories: their content lives
         # outside the store's own tree.
-        dirnames[:] = sorted(
-            name for name in dirnames if not (Path(dirpath) / name).is_symlink()
-        )
+        dirnames[:] = sorted(name for name in dirnames if not (Path(dirpath) / name).is_symlink())
         for filename in sorted(filenames):
             absolute = Path(dirpath) / filename
             if absolute.is_symlink():
@@ -178,9 +176,7 @@ def collect_files(
                 anchor=spec.anchor,
                 include=spec.include + _READING_UNITS_INCLUDE,
                 exclude=tuple(
-                    pattern
-                    for pattern in spec.exclude
-                    if pattern not in _READING_UNITS_INCLUDE
+                    pattern for pattern in spec.exclude if pattern not in _READING_UNITS_INCLUDE
                 ),
                 sqlite=spec.sqlite,
             )

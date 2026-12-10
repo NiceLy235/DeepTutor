@@ -28,7 +28,10 @@ from deeptutor.services.sync.git_backend import (
         ("fatal: repository https://…/x.git/ not found", "not_found"),
         ("fatal: 'repo' does not appear to be a git repository", "not_found"),
         ("error: src refspec main does not match any", "other"),
-        (" ! [rejected]        deeptutor-sync -> deeptutor-sync (non-fast-forward)", "non_fast_forward"),
+        (
+            " ! [rejected]        deeptutor-sync -> deeptutor-sync (non-fast-forward)",
+            "non_fast_forward",
+        ),
         ("hint: Updates were rejected because the tip of your current branch is behind", "other"),
         ("merge: unrelated histories", "other"),
         ("", "other"),

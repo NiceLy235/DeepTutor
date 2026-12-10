@@ -48,17 +48,21 @@ def _external_commit(remote: Path, tmp_path: Path, name: str, content: str) -> N
     work = tmp_path / f"external-{name}"
     work.mkdir()
     run_git("init", "-b", "main", cwd=work)
-    run_git(
-        "fetch", str(remote), f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}", cwd=work
-    )
+    run_git("fetch", str(remote), f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}", cwd=work)
     run_git("checkout", "-B", BRANCH, f"refs/remotes/origin/{BRANCH}", cwd=work)
     target = work / "deeptutor/snapshots/external.txt"
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(content, encoding="utf-8")
     run_git("add", "-A", cwd=work)
     run_git(
-        "-c", "user.name=external", "-c", "user.email=external@example.com",
-        "commit", "-m", f"external {name}", cwd=work,
+        "-c",
+        "user.name=external",
+        "-c",
+        "user.email=external@example.com",
+        "commit",
+        "-m",
+        f"external {name}",
+        cwd=work,
     )
     run_git("push", str(remote), f"refs/heads/{BRANCH}:refs/heads/{BRANCH}", cwd=work)
 
@@ -72,9 +76,7 @@ def test_prepare_creates_repo_with_narrow_config(runtime_paths, config, runner) 
         return runner.run(["-C", str(repo), "config", "--get", key]).stdout.strip()
 
     assert cfg("remote.origin.url") == config.remote_url
-    assert cfg("remote.origin.fetch") == (
-        f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}"
-    )
+    assert cfg("remote.origin.fetch") == (f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}")
     assert cfg("remote.origin.push") == f"refs/heads/{BRANCH}:refs/heads/{BRANCH}"
     assert cfg("user.name") == "deeptutor-sync"
     assert cfg("core.autocrlf") == "false"
@@ -149,7 +151,9 @@ def test_refresh_hard_resets_worktree(
 def test_refresh_raises_on_unreachable_remote(
     runtime_paths, config, runner, staging, monkeypatch
 ) -> None:
-    broken = SyncConfig(remote_url=str(staging_paths(runtime_paths).root / "not-a-repo"), branch=BRANCH)
+    broken = SyncConfig(
+        remote_url=str(staging_paths(runtime_paths).root / "not-a-repo"), branch=BRANCH
+    )
     from deeptutor.services.sync.staging import configure_repo
 
     configure_repo(staging, broken, runner)
@@ -246,7 +250,5 @@ def test_operations_never_touch_main(
     assert branches == [BRANCH]
 
 
-def test_remote_head_missing_branch_returns_none(
-    runtime_paths, config, runner, staging
-) -> None:
+def test_remote_head_missing_branch_returns_none(runtime_paths, config, runner, staging) -> None:
     assert remote_head(staging, runner, BRANCH) is None

@@ -186,9 +186,7 @@ class SyncService:
         repo = prepare_staging(self.paths, config, self.runner)
         # Validate the remote (and credentials) before recording anything.
         existing = remote_head(repo, self.runner, branch)
-        bootstrapped = existing is None and bootstrap_orphan_branch(
-            repo, self.runner, branch
-        )
+        bootstrapped = existing is None and bootstrap_orphan_branch(repo, self.runner, branch)
         save_sync_config(self.paths, config)
         return InitResult(
             remote_url=remote_url,
@@ -273,8 +271,7 @@ class SyncService:
             head = refresh_mirror(repo, self.runner, config.branch)
             if head is None:
                 raise SyncError(
-                    f"the remote has no {config.branch!r} branch yet; "
-                    f"push a snapshot first"
+                    f"the remote has no {config.branch!r} branch yet; push a snapshot first"
                 )
             summaries = list_snapshots(repo)
             if not summaries:
@@ -328,9 +325,7 @@ class SyncService:
                 "commit": head,
                 "machine_id": manifest.machine_id,
                 "at": _utc_now_iso(),
-                "files": {
-                    entry.relpath: entry.sha256 for entry in manifest.files
-                },
+                "files": {entry.relpath: entry.sha256 for entry in manifest.files},
             }
             save_sync_config(self.paths, config)
             return PullResult(
@@ -381,9 +376,7 @@ class SyncService:
                     if relpath in baseline and baseline[relpath] != digest
                 )
                 changed.extend(sorted(set(baseline) - set(current)))
-                drift = (
-                    "in sync" if not changed else f"{len(changed)} file(s) changed locally"
-                )
+                drift = "in sync" if not changed else f"{len(changed)} file(s) changed locally"
 
         return SyncStatus(
             initialized=config is not None,
@@ -469,8 +462,7 @@ class SyncService:
         config = load_sync_config(self.paths)
         if config is None:
             raise SyncNotInitialized(
-                "Sync is not configured on this machine. "
-                "Run: deeptutor sync init --repo <git-url>"
+                "Sync is not configured on this machine. Run: deeptutor sync init --repo <git-url>"
             )
         return config
 
@@ -611,8 +603,7 @@ class SyncService:
     def _local_only_paths(self, manifest: SnapshotManifest) -> list[str]:
         snapshotted = {entry.relpath for entry in manifest.files}
         return sorted(
-            item.relpath for item in collect_files(self.paths)
-            if item.relpath not in snapshotted
+            item.relpath for item in collect_files(self.paths) if item.relpath not in snapshotted
         )
 
     def _backup_before_pull(self) -> Path | None:
@@ -640,7 +631,8 @@ class SyncService:
         if not backups.is_dir():
             return
         pre_pulls = sorted(
-            entry for entry in backups.iterdir()
+            entry
+            for entry in backups.iterdir()
             if entry.is_dir() and entry.name.startswith("pre-pull-")
         )
         for stale in pre_pulls[: max(0, len(pre_pulls) - keep)]:
@@ -651,13 +643,9 @@ class SyncService:
         for entry in manifest.files:
             source = safe_target(snapshot_root, entry.relpath)
             if not source.is_file():
-                raise SyncError(
-                    f"snapshot {manifest.snapshot_id} is missing {entry.relpath!r}"
-                )
+                raise SyncError(f"snapshot {manifest.snapshot_id} is missing {entry.relpath!r}")
             if source.stat().st_size != entry.size:
-                raise SyncError(
-                    f"size mismatch for {entry.relpath!r} in {manifest.snapshot_id}"
-                )
+                raise SyncError(f"size mismatch for {entry.relpath!r} in {manifest.snapshot_id}")
             if sha256_file(source) != entry.sha256:
                 raise SyncError(
                     f"sha256 mismatch for {entry.relpath!r} in "
@@ -674,9 +662,7 @@ class SyncService:
             else:
                 atomic_write_bytes(target, source.read_bytes())
 
-    def _record_push(
-        self, config: SyncConfig, manifest: SnapshotManifest, commit: str
-    ) -> None:
+    def _record_push(self, config: SyncConfig, manifest: SnapshotManifest, commit: str) -> None:
         config.last_push = {
             "snapshot_id": manifest.snapshot_id,
             "commit": commit,

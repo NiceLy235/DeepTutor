@@ -49,9 +49,7 @@ def no_real_backend_probe(monkeypatch: pytest.MonkeyPatch):
     refuse; tests that want a "running backend" fake it explicitly.
     """
 
-    monkeypatch.setattr(
-        "deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1
-    )
+    monkeypatch.setattr("deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1)
 
 
 def _invoke(home: Path, *args: str):
@@ -129,9 +127,7 @@ def test_pull_list_and_pull_round_trip(home: Path, remote: Path, tmp_path: Path)
 
     other = tmp_path / "second-home"
     (other / "data").mkdir(parents=True)
-    result = runner.invoke(
-        app, ["sync", "init", "--repo", str(remote), "--home", str(other)]
-    )
+    result = runner.invoke(app, ["sync", "init", "--repo", str(remote), "--home", str(other)])
     assert result.exit_code == 0, result.output
 
     result = runner.invoke(app, ["sync", "pull", "--list", "--home", str(other)])
@@ -166,9 +162,7 @@ def test_pull_bad_snapshot_exits_1(home: Path, remote: Path) -> None:
     assert "Traceback" not in result.output
 
 
-def test_pull_backend_running_confirm_declined(
-    home: Path, remote: Path, monkeypatch
-) -> None:
+def test_pull_backend_running_confirm_declined(home: Path, remote: Path, monkeypatch) -> None:
     assert _invoke(home, "init", "--repo", str(remote)).exit_code == 0
     assert _invoke(home, "push").exit_code == 0
 

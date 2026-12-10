@@ -13,8 +13,8 @@ from deeptutor.services.sync.config import load_sync_config, sync_dir
 from deeptutor.services.sync.service import (
     BackendRunningError,
     LocalChangesError,
-    SyncService,
     SyncError,
+    SyncService,
 )
 from deeptutor.services.sync.snapshot import list_snapshots
 
@@ -58,9 +58,7 @@ def no_real_backend_probe(monkeypatch: pytest.MonkeyPatch):
     port; tests must decide for themselves whether a backend "is running".
     """
 
-    monkeypatch.setattr(
-        "deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1
-    )
+    monkeypatch.setattr("deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1)
 
 
 @pytest.fixture
@@ -103,9 +101,7 @@ def test_pull_list_returns_summaries_newest_first(
     assert len(set(ids)) == 2
 
 
-def test_pull_restores_state_on_second_machine(
-    runtime_paths, machine_a, machine_b
-) -> None:
+def test_pull_restores_state_on_second_machine(runtime_paths, machine_a, machine_b) -> None:
     push = machine_a.push()
     result = machine_b.pull()
 
@@ -190,17 +186,15 @@ def test_pull_aborts_when_backend_running(machine_a, machine_b, monkeypatch) -> 
     assert result.restored > 0
 
 
-def test_detect_running_backend_via_health_probe(
-    runtime_paths, machine_a, monkeypatch
-) -> None:
+def test_detect_running_backend_via_health_probe(runtime_paths, machine_a, monkeypatch) -> None:
     machine_a.push()
     service = SyncService(runtime_paths)
 
     # No launcher state and a dead port: not running.
     assert service.detect_running_backend().running is False
 
-    import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
+    import threading
 
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
@@ -216,9 +210,7 @@ def test_detect_running_backend_via_health_probe(
     thread.start()
     try:
         port = server.server_address[1]
-        monkeypatch.setattr(
-            "deeptutor.services.setup.get_backend_port", lambda *a, **k: port
-        )
+        monkeypatch.setattr("deeptutor.services.setup.get_backend_port", lambda *a, **k: port)
         status = service.detect_running_backend()
         assert status.running is True
         assert "answered" in status.detail
@@ -233,20 +225,17 @@ def test_detect_running_backend_via_launcher_pid(runtime_paths, monkeypatch) -> 
     service = SyncService(runtime_paths)
     runtime_dir = runtime_paths.workspace_root / "user/runtime"
     runtime_dir.mkdir(parents=True, exist_ok=True)
-    (runtime_dir / "launcher.json").write_text(
-        json.dumps({"pid": os.getpid()}), encoding="utf-8"
-    )
+    (runtime_dir / "launcher.json").write_text(json.dumps({"pid": os.getpid()}), encoding="utf-8")
     monkeypatch.setattr(
-        "deeptutor.services.setup.get_backend_port", lambda *a, **k: 1  # nothing listens
+        "deeptutor.services.setup.get_backend_port",
+        lambda *a, **k: 1,  # nothing listens
     )
     status = service.detect_running_backend()
     assert status.running is True
     assert "launcher pid" in status.detail
 
 
-def test_pull_foreign_snapshot_with_local_changes_aborts(
-    machine_a, machine_b
-) -> None:
+def test_pull_foreign_snapshot_with_local_changes_aborts(machine_a, machine_b) -> None:
     machine_a.push()
     machine_b.pull()  # baseline established
 
@@ -263,7 +252,7 @@ def test_pull_foreign_snapshot_with_local_changes_aborts(
         machine_b.pull()
     assert "learning_journal/journal.json" in excinfo.value.changed
     # Nothing was overwritten.
-    journal = (machine_b.paths.workspace_root / "learning_journal/journal.json")
+    journal = machine_b.paths.workspace_root / "learning_journal/journal.json"
     assert "b-local" in journal.read_text(encoding="utf-8")
 
     result = machine_b.pull(force=True)
@@ -294,9 +283,9 @@ def test_pull_creates_backup_and_keeps_five(machine_a, machine_b) -> None:
 def test_pull_backup_contains_previous_state(machine_a, machine_b) -> None:
     machine_a.push()
     machine_b.pull()
-    before = (
-        machine_b.paths.workspace_root / "learning_journal/journal.json"
-    ).read_text(encoding="utf-8")
+    before = (machine_b.paths.workspace_root / "learning_journal/journal.json").read_text(
+        encoding="utf-8"
+    )
 
     (machine_a.paths.workspace_root / "learning_journal/journal.json").write_text(
         json.dumps({"version": 1, "entries": [{"id": "new"}]}), encoding="utf-8"
@@ -305,9 +294,7 @@ def test_pull_backup_contains_previous_state(machine_a, machine_b) -> None:
     result = machine_b.pull()
 
     assert result.backup is not None
-    backed_up = (result.backup / "learning_journal/journal.json").read_text(
-        encoding="utf-8"
-    )
+    backed_up = (result.backup / "learning_journal/journal.json").read_text(encoding="utf-8")
     assert backed_up == before
 
 
@@ -341,9 +328,7 @@ def test_pull_restores_over_dirty_wal(machine_a, machine_b) -> None:
 
     # B accumulates local sqlite activity (WAL), like a backend that was
     # just running; a reader stays attached so the WAL is genuinely live.
-    mastery_b = (
-        machine_b.paths.workspace_root / "user/workspace/learning/mastery/mastery.sqlite3"
-    )
+    mastery_b = machine_b.paths.workspace_root / "user/workspace/learning/mastery/mastery.sqlite3"
     keeper = sqlite3.connect(mastery_b)
     writer = sqlite3.connect(mastery_b)
     writer.execute("PRAGMA journal_mode=WAL")
@@ -371,21 +356,17 @@ def test_pull_before_any_push_fails_cleanly(machine_a, machine_b) -> None:
         machine_b.pull()
 
 
-def test_pull_restores_sqlite_hash_matches_snapshot(
-    runtime_paths, machine_a, machine_b
-) -> None:
+def test_pull_restores_sqlite_hash_matches_snapshot(runtime_paths, machine_a, machine_b) -> None:
     machine_a.push()
     machine_b.pull()
     config = load_sync_config(machine_b.paths)
     manifest_files = config.last_pull["files"]
     mastery_rel = "user/workspace/learning/mastery/mastery.sqlite3"
 
-    from deeptutor.services.sync.sqlite_io import snapshot_sqlite, sha256_file
+    from deeptutor.services.sync.sqlite_io import sha256_file, snapshot_sqlite
 
     scratch = machine_b.paths.workspace_root / ".sync/verify"
     scratch.mkdir(parents=True, exist_ok=True)
-    snapshot_sqlite(
-        machine_b.paths.workspace_root / mastery_rel, scratch / "m.sqlite3"
-    )
+    snapshot_sqlite(machine_b.paths.workspace_root / mastery_rel, scratch / "m.sqlite3")
     # The restored db re-snapshots to the same bytes as A's original snapshot.
     assert sha256_file(scratch / "m.sqlite3") == manifest_files[mastery_rel]

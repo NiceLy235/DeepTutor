@@ -129,9 +129,7 @@ def restore_sqlite(src: Path, dst: Path) -> None:
     temporary_path = dst.with_name(f"{dst.name}.restore-{os.getpid()}.tmp")
     temporary_path.unlink(missing_ok=True)
     try:
-        _retry_permission_error(
-            lambda: shutil.copyfile(src, temporary_path), max_retries=5
-        )
+        _retry_permission_error(lambda: shutil.copyfile(src, temporary_path), max_retries=5)
         _fsync_file(temporary_path)
         for sidecar in sqlite_sidecars(dst):
             sidecar.unlink(missing_ok=True)

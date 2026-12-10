@@ -124,6 +124,7 @@ def test_documented_deeptutor_subcommands_exist() -> None:
         "skill",
         "start",
         "stop",
+        "sync",
         "workspace",
     }
     provider_subcommands = {"login"}

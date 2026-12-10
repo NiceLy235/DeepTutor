@@ -12,9 +12,7 @@ from deeptutor.services.sync.service import SyncService
 
 @pytest.fixture(autouse=True)
 def no_real_backend_probe(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(
-        "deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1
-    )
+    monkeypatch.setattr("deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1)
 
 
 @pytest.fixture

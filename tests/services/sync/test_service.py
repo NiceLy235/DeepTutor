@@ -8,7 +8,7 @@ import sqlite3
 
 import pytest
 
-from deeptutor.services.sync import SyncService, SyncError, SyncNotInitialized
+from deeptutor.services.sync import SyncError, SyncNotInitialized, SyncService
 from deeptutor.services.sync.config import load_sync_config, machine_id, sync_dir
 from deeptutor.services.sync.snapshot import list_snapshots
 
@@ -32,7 +32,13 @@ def test_push_requires_init(service) -> None:
 
 
 def test_init_validates_inputs(service) -> None:
-    for repo, branch in (("", "b"), ("   ", "b"), ("https://x.git", ""), ("https://x.git", "main"), ("https://x.git", "a/b")):
+    for repo, branch in (
+        ("", "b"),
+        ("   ", "b"),
+        ("https://x.git", ""),
+        ("https://x.git", "main"),
+        ("https://x.git", "a/b"),
+    ):
         with pytest.raises(SyncError):
             service.init(repo, branch)
     # Nothing was recorded.
@@ -88,9 +94,7 @@ def test_push_writes_snapshot_tree_and_manifest(
     assert result.files == 12
     assert result.snapshot_id.endswith(machine_id(runtime_paths)[:8])
     repo = sync_dir(runtime_paths) / "repo"
-    manifest_path = (
-        repo / "deeptutor" / "snapshots" / result.snapshot_id / "manifest.json"
-    )
+    manifest_path = repo / "deeptutor" / "snapshots" / result.snapshot_id / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     relpaths = {entry["relpath"] for entry in manifest["files"]}
     assert "learning_journal/journal.json" in relpaths
@@ -149,9 +153,7 @@ def test_push_snapshot_sqlite_is_self_contained(
         keeper.close()
 
 
-def test_push_is_read_only_on_local_data(
-    service, runtime_paths, seed_learning, remote_url
-) -> None:
+def test_push_is_read_only_on_local_data(service, runtime_paths, seed_learning, remote_url) -> None:
     """Push must not modify any local learning data.
 
     Reading a WAL-mode database through sqlite may materialize empty
@@ -187,7 +189,9 @@ def test_push_prunes_only_own_snapshots(
     other = tmp_path / "other-machine"
     other.mkdir()
     run_git("init", "-b", "main", cwd=other)
-    run_git("fetch", str(bare_remote), f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}", cwd=other)
+    run_git(
+        "fetch", str(bare_remote), f"+refs/heads/{BRANCH}:refs/remotes/origin/{BRANCH}", cwd=other
+    )
     run_git("checkout", "-B", BRANCH, f"refs/remotes/origin/{BRANCH}", cwd=other)
     other_dir = other / "deeptutor/snapshots/20260101-000000-eeeeeeee"
     other_dir.mkdir(parents=True)
@@ -206,8 +210,14 @@ def test_push_prunes_only_own_snapshots(
     )
     run_git("add", "-A", cwd=other)
     run_git(
-        "-c", "user.name=other", "-c", "user.email=other@machine",
-        "commit", "-m", "other machine snapshot", cwd=other,
+        "-c",
+        "user.name=other",
+        "-c",
+        "user.email=other@machine",
+        "commit",
+        "-m",
+        "other machine snapshot",
+        cwd=other,
     )
     run_git("push", str(bare_remote), f"refs/heads/{BRANCH}:refs/heads/{BRANCH}", cwd=other)
 
@@ -231,9 +241,7 @@ def test_push_prunes_only_own_snapshots(
     assert snapshots[2] in remaining
 
 
-def test_push_without_local_data_pushes_empty_manifest(
-    service, runtime_paths, remote_url
-) -> None:
+def test_push_without_local_data_pushes_empty_manifest(service, runtime_paths, remote_url) -> None:
     service.init(remote_url, BRANCH)
     result = service.push()
     assert result.files == 0

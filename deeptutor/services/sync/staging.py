@@ -188,9 +188,7 @@ def refresh_mirror(repo: Path, runner: GitRunner, branch: str) -> str | None:
     if not _fetch(repo, runner, branch):
         return None
     remote_ref = f"refs/remotes/origin/{branch}"
-    head = runner.run(
-        ["-C", str(repo), "rev-parse", "--verify", remote_ref], check=False
-    )
+    head = runner.run(["-C", str(repo), "rev-parse", "--verify", remote_ref], check=False)
     remote_sha = head.stdout.strip() if head.returncode == 0 else ""
     if not remote_sha:
         return None

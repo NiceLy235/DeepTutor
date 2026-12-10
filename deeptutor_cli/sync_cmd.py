@@ -44,7 +44,7 @@ def register(app: typer.Typer) -> None:
             console.print(f"[bold red]sync init failed:[/] {exc}")
             raise typer.Exit(code=1) from exc
         created = "created" if result.bootstrapped else "already present"
-        console.print(f"[green]Initialized sync.[/]")
+        console.print("[green]Initialized sync.[/]")
         console.print(f"  Remote:  {result.remote_url}")
         console.print(f"  Branch:  {result.branch} ({created})")
         console.print(f"  Machine: {result.machine_id}")
@@ -163,9 +163,7 @@ def register(app: typer.Typer) -> None:
         assert isinstance(result, PullResult)
         verb = "Would restore" if result.dry_run else "Restored"
         console.print(f"[green]{verb} snapshot[/] {result.snapshot_id}")
-        console.print(
-            f"  from machine {result.machine_id[:8]}, created {result.created_at}"
-        )
+        console.print(f"  from machine {result.machine_id[:8]}, created {result.created_at}")
         console.print(f"  {result.restored or result.files} files, {result.bytes:,} bytes")
         if result.backup is not None:
             console.print(f"  Backup of previous state: {result.backup}")
@@ -198,8 +196,7 @@ def register(app: typer.Typer) -> None:
 
         if not snapshot.initialized:
             console.print(
-                "Sync is not configured on this machine. "
-                "Run: deeptutor sync init --repo <git-url>"
+                "Sync is not configured on this machine. Run: deeptutor sync init --repo <git-url>"
             )
             return
 
@@ -217,9 +214,7 @@ def register(app: typer.Typer) -> None:
 
         for label, record in (("Last push", snapshot.last_push), ("Last pull", snapshot.last_pull)):
             if record:
-                console.print(
-                    f"{label}:  {record.get('snapshot_id')} at {record.get('at')}"
-                )
+                console.print(f"{label}:  {record.get('snapshot_id')} at {record.get('at')}")
             else:
                 console.print(f"{label}:  never")
 

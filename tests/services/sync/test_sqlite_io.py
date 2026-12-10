@@ -39,9 +39,7 @@ def test_snapshot_includes_uncheckpointed_wal_rows(tmp_path: Path):
     # A second open connection keeps the WAL alive (closing the last
     # connection checkpoints it away), exactly like a running backend.
     keeper = sqlite3.connect(live)
-    writer.executemany(
-        "INSERT INTO rows (value) VALUES (?)", [(f"row-{i}",) for i in range(5)]
-    )
+    writer.executemany("INSERT INTO rows (value) VALUES (?)", [(f"row-{i}",) for i in range(5)])
     writer.commit()
 
     snapshot = tmp_path / "snapshots/mastery.sqlite3"
@@ -92,9 +90,7 @@ def test_snapshot_fails_cleanly_on_missing_source(tmp_path: Path):
 def test_restore_removes_stale_sidecars_and_is_byte_identical(tmp_path: Path):
     live = tmp_path / "mastery.sqlite3"
     writer = _open_wal_db(live)
-    writer.executemany(
-        "INSERT INTO rows (value) VALUES (?)", [(f"r{i}",) for i in range(3)]
-    )
+    writer.executemany("INSERT INTO rows (value) VALUES (?)", [(f"r{i}",) for i in range(3)])
     writer.commit()
 
     snapshot = tmp_path / "snapshot.sqlite3"
@@ -105,9 +101,7 @@ def test_restore_removes_stale_sidecars_and_is_byte_identical(tmp_path: Path):
     live.unlink()
     writer.close()
     other = _open_wal_db(live)
-    other.executemany(
-        "INSERT INTO rows (value) VALUES (?)", [("stale",)] * 2
-    )
+    other.executemany("INSERT INTO rows (value) VALUES (?)", [("stale",)] * 2)
     other.commit()
     assert (tmp_path / "mastery.sqlite3-wal").exists()
 

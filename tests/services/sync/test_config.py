@@ -49,9 +49,7 @@ def test_load_returns_none_when_missing(runtime_paths):
 def test_load_rejects_future_version(runtime_paths):
     path = sync_config.config_path(runtime_paths)
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        json.dumps({"version": 99, "remote_url": "x"}), encoding="utf-8"
-    )
+    path.write_text(json.dumps({"version": 99, "remote_url": "x"}), encoding="utf-8")
     try:
         sync_config.load_sync_config(runtime_paths)
     except sync_config.SyncError as exc:
@@ -95,9 +93,7 @@ def test_machine_ids_differ_between_homes(runtime_paths, tmp_path):
 
 def test_sync_dir_and_config_path(runtime_paths):
     assert sync_config.sync_dir(runtime_paths) == runtime_paths.workspace_root / ".sync"
-    assert sync_config.config_path(runtime_paths) == runtime_paths.get_settings_file(
-        "sync.json"
-    )
+    assert sync_config.config_path(runtime_paths) == runtime_paths.get_settings_file("sync.json")
 
 
 def test_package_exports_lazily():

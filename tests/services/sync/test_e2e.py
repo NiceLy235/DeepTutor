@@ -22,9 +22,7 @@ BRANCH = "deeptutor-sync"
 
 @pytest.fixture(autouse=True)
 def no_real_backend_probe(monkeypatch: pytest.MonkeyPatch):
-    monkeypatch.setattr(
-        "deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1
-    )
+    monkeypatch.setattr("deeptutor.services.setup.get_backend_port", lambda *args, **kwargs: 1)
 
 
 @pytest.fixture(autouse=True)
@@ -87,9 +85,7 @@ def test_full_cycle_a_push_b_pull_b_push_a_pull(machine_a, machine_b, tmp_path):
         json.dumps({"version": 1, "entries": [{"id": "a1"}, {"id": "b1", "note": "ch.2"}]}),
         encoding="utf-8",
     )
-    conn = sqlite3.connect(
-        data_b / "user/workspace/learning/mastery/mastery.sqlite3"
-    )
+    conn = sqlite3.connect(data_b / "user/workspace/learning/mastery/mastery.sqlite3")
     conn.execute("INSERT INTO mastery_paths (name) VALUES ('from-b')")
     conn.commit()
     conn.close()
@@ -161,13 +157,11 @@ def test_foreign_pull_with_unpushed_local_work_aborts(machine_a, machine_b, tmp_
     )
     machine_a.push()
     result = machine_b.pull()
-    assert "newer from A" in (
-        machine_b.paths.workspace_root / "memory/L2-summary.md"
-    ).read_text(encoding="utf-8")
+    assert "newer from A" in (machine_b.paths.workspace_root / "memory/L2-summary.md").read_text(
+        encoding="utf-8"
+    )
     assert result.backup is not None
-    assert "b-work" in (
-        result.backup / "learning_journal/journal.json"
-    ).read_text(encoding="utf-8")
+    assert "b-work" in (result.backup / "learning_journal/journal.json").read_text(encoding="utf-8")
     # B's pushed snapshot is still in the remote history.
     listing = machine_b.pull(list_only=True)
     assert isinstance(listing, list)
@@ -193,9 +187,9 @@ def test_push_only_machine_is_protected_by_push_baseline(machine_a, machine_b):
 
     result = machine_a.pull(force=True)
     assert result.restored > 0
-    assert (
-        machine_a.paths.workspace_root / "memory/L2-summary.md"
-    ).read_text(encoding="utf-8") == "# from B\n"
+    assert (machine_a.paths.workspace_root / "memory/L2-summary.md").read_text(
+        encoding="utf-8"
+    ) == "# from B\n"
 
 
 def test_interleaved_pushes_recover(machine_a, machine_b, monkeypatch):

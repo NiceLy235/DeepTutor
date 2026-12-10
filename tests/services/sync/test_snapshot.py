@@ -67,9 +67,7 @@ def test_load_rejects_id_mismatch(tmp_path: Path) -> None:
     manifest = _manifest("20261210-114513-a1b2c3d4", "2026-12-10T11:45:12+00:00")
     path = tmp_path / "deeptutor/snapshots/20261210-114512-a1b2c3d4/manifest.json"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(
-        __import__("json").dumps(manifest.to_payload()), encoding="utf-8"
-    )
+    path.write_text(__import__("json").dumps(manifest.to_payload()), encoding="utf-8")
     with pytest.raises(SnapshotError, match="does not match"):
         load_manifest(tmp_path, "20261210-114512-a1b2c3d4")
 
@@ -120,12 +118,8 @@ def test_list_snapshots_orders_newest_first(tmp_path: Path) -> None:
 
 
 def test_list_snapshots_handles_z_suffix_and_ties(tmp_path: Path) -> None:
-    save_manifest(
-        tmp_path, _manifest("20261210-100001-cccccccc", "2026-12-10T10:00:01Z")
-    )
-    save_manifest(
-        tmp_path, _manifest("20261210-100001-dddddddd", "2026-12-10T10:00:01+00:00")
-    )
+    save_manifest(tmp_path, _manifest("20261210-100001-cccccccc", "2026-12-10T10:00:01Z"))
+    save_manifest(tmp_path, _manifest("20261210-100001-dddddddd", "2026-12-10T10:00:01+00:00"))
     summaries = list_snapshots(tmp_path)
     # Equal timestamps: tie broken by snapshot id, descending.
     assert [item.snapshot_id for item in summaries] == [
@@ -135,9 +129,7 @@ def test_list_snapshots_handles_z_suffix_and_ties(tmp_path: Path) -> None:
 
 
 def test_list_snapshots_skips_invalid_entries(tmp_path: Path) -> None:
-    save_manifest(
-        tmp_path, _manifest("20261210-100000-a1b2c3d4", "2026-12-10T10:00:00+00:00")
-    )
+    save_manifest(tmp_path, _manifest("20261210-100000-a1b2c3d4", "2026-12-10T10:00:00+00:00"))
     bad = tmp_path / "deeptutor/snapshots/20261210-100001-b1b2c3d4/manifest.json"
     bad.parent.mkdir(parents=True)
     bad.write_text("{ not json", encoding="utf-8")

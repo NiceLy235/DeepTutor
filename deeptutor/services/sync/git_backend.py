@@ -144,9 +144,7 @@ class GitRunner:
                 kind="timeout",
             ) from exc
         except FileNotFoundError as exc:
-            raise GitError(
-                f"git executable not found: {self.git_bin}", kind="missing"
-            ) from exc
+            raise GitError(f"git executable not found: {self.git_bin}", kind="missing") from exc
         except PermissionError as exc:
             raise GitError(
                 f"git executable is not runnable: {self.git_bin} ({exc})", kind="missing"

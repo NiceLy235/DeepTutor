@@ -20,8 +20,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
-import re
 from pathlib import Path, PurePosixPath
+import re
 from typing import Any
 
 from deeptutor.services.file_io import atomic_write_json, read_text
@@ -104,15 +104,12 @@ class SnapshotManifest:
         if not isinstance(payload, dict):
             raise SnapshotError("manifest must be a JSON object")
         if payload.get("version") != MANIFEST_VERSION:
-            raise SnapshotError(
-                f"unsupported manifest version {payload.get('version')!r}"
-            )
+            raise SnapshotError(f"unsupported manifest version {payload.get('version')!r}")
         snapshot_id = payload.get("snapshot_id")
         machine_id = payload.get("machine_id")
         created_at = payload.get("created_at")
         if not all(
-            isinstance(value, str) and value
-            for value in (snapshot_id, machine_id, created_at)
+            isinstance(value, str) and value for value in (snapshot_id, machine_id, created_at)
         ):
             raise SnapshotError("manifest is missing identity fields")
         files_payload = payload.get("files")
